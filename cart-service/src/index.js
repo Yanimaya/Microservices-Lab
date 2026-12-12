@@ -59,8 +59,7 @@ app.get("/cart", async (req, res, next) => {
             available: true,
           };
         } catch {
-          degraded = true; // graceful degradation: the cart is still visible when Product Service is
-          down;
+          degraded = true; // graceful degradation: the cart is still visible when Product Service is down;
           return { ...row, available: null };
         }
       }),
