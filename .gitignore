@@ -25,3 +25,5 @@ Thumbs.db
 .idea/
 
 Microservices-Lab-Step-by-Step.pdf
+package-lock.json
+package.json
