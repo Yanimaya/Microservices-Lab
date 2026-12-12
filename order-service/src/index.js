@@ -193,6 +193,31 @@ app.post("/orders/:id/cancel", async (req, res, next) => {
     next(err);
   }
 });
+
+app.get("/orders", async (req, res, next) => {
+  try {
+    const userId = getUserId(req);
+    const [rows] = await pool.query(
+      "SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC",
+      [userId],
+    );
+    res.json({ data: rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get("/orders/:id", async (req, res, next) => {
+  try {
+    const userId = getUserId(req);
+    const order = await loadOrder(req.params.id);
+    if (!order || order.user_id !== userId)
+      throw httpError(404, "ORDER_NOT_FOUND"); // don't reveal that it exists but belongs to someone else
+    res.json(order);
+  } catch (err) {
+    next(err);
+  }
+});
 //
 app.use((req, res) => res.status(404).json({ error: "NOT_FOUND" }));
 app.use((err, req, res, next) => {
