@@ -1,7 +1,7 @@
 const mysql = require("mysql2/promise");
 const pool = mysql.createPool({
   host: process.env.DB_HOST || "localhost",
-  port: Number(process.env.DB_PORT || 3307),
+  port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || "product_user",
   password: process.env.DB_PASSWORD || "product_pass",
   database: process.env.DB_NAME || "product_db",
