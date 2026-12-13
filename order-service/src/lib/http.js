@@ -36,6 +36,7 @@ function createClient({
   timeoutMs = 2000,
   retries = 2,
   breaker = new CircuitBreaker(),
+  internalToken = process.env.INTERNAL_TOKEN || "change-me-internal-token",
 }) {
   async function request(method, path, { body, headers = {}, retry } = {}) {
     if (!breaker.canRequest()) {
@@ -52,7 +53,11 @@ function createClient({
       try {
         const res = await fetch(baseURL + path, {
           method,
-          headers: { "content-type": "application/json", ...headers },
+          headers: {
+            "content-type": "application/json",
+            "x-internal-token": internalToken,
+            ...headers,
+          },
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: AbortSignal.timeout(timeoutMs),
         });

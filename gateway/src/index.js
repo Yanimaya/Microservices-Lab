@@ -3,7 +3,9 @@ const cors = require("cors");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
+const swaggerUi = require("swagger-ui-express");
 const config = require("./config");
+const openApiSpec = require("./openapi.json");
 const { requestId, accessLog, authorize } = require("./middleware");
 const { proxyTo } = require("./proxy");
 const app = express();
@@ -54,6 +56,7 @@ app.get("/health", async (req, res) => {
       const t0 = Date.now();
       try {
         const r = await fetch(`${url}/health`, {
+          headers: { "x-internal-token": config.internalToken },
           signal: AbortSignal.timeout(1500),
         });
         return [
@@ -71,6 +74,28 @@ app.get("/health", async (req, res) => {
     .status(allUp ? 200 : 503)
     .json({ gateway: "UP", status: allUp ? "UP" : "DEGRADED", services });
 });
+// ---------- Challenge C6: OpenAPI 3 & Swagger UI ----------
+app.get("/docs/openapi.json", (req, res) => res.json(openApiSpec));
+app.use(
+  "/docs",
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:"],
+      },
+    },
+  }),
+  swaggerUi.serve,
+  swaggerUi.setup(openApiSpec, {
+    customSiteTitle: "Microservices Lab — API Docs",
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  }),
+);
 // ---------- Routing ----------
 for (const route of config.routes) {
   app.use(

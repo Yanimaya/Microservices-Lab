@@ -4,6 +4,7 @@ module.exports = {
   port: Number(process.env.PORT || 8080),
   jwtSecret: process.env.JWT_SECRET || "change-me-in-production",
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || "1h",
+  internalToken: process.env.INTERNAL_TOKEN || "change-me-internal-token",
   upstreamTimeoutMs: Number(process.env.UPSTREAM_TIMEOUT_MS || 5000),
   rateLimit: {
     windowMs: 60 * 1000,

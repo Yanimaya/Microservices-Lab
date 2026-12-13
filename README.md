@@ -115,6 +115,7 @@ flowchart TB
 | **Database Driver** | `mysql2` (`mysql2/promise` connection pools) | `^3.26.1` |
 | **Authentication** | `jsonwebtoken` (HS256 Bearer JWT) | `^9.0.3` |
 | **Gateway Security** | `helmet`, `cors`, `express-rate-limit` | `^8.3.0`, `^2.8.6`, `^7.5.1` |
+| **API Documentation** | OpenAPI `3.0.3` + `swagger-ui-express` | `^5.0.1` |
 | **Containerization** | Docker & Docker Compose | Compose v2 |
 
 ---
@@ -134,8 +135,9 @@ Microservices-Lab/
 │   ├── package.json
 │   └── src/
 │       ├── config.js               # Declarative route table, service URLs, demo users
-│       ├── index.js                # Express app, auth routes, rate limiters, health checks
+│       ├── index.js                # Express app, auth routes, rate limiters, health checks, /docs
 │       ├── middleware.js           # X-Request-Id, JSON access logger, JWT/RBAC authorize()
+│       ├── openapi.json            # OpenAPI 3.0.3 specification served by Swagger UI
 │       └── proxy.js                # Custom fetch reverse proxy with header allow-list & traversal guard
 ├── product-service/                # Product Catalog & Stock API (:3001)
 │   ├── Dockerfile
@@ -315,6 +317,7 @@ You can run MySQL in Docker while developing the Node.js services locally with h
 | `PRODUCT_SERVICE_URL` | `gateway`, `cart`, `order` | `http://localhost:3001` | Base URL for Product Service (`http://product-service:3001` in Compose) |
 | `CART_SERVICE_URL` | `gateway`, `order` | `http://localhost:3002` | Base URL for Cart Service (`http://cart-service:3002` in Compose) |
 | `ORDER_SERVICE_URL` | `gateway` | `http://localhost:3003` | Base URL for Order Service (`http://order-service:3003` in Compose) |
+| `INTERNAL_TOKEN` | All services | `change-me-internal-token` | Shared secret sent in `X-Internal-Token` to authenticate gateway & inter-service calls |
 | `JWT_SECRET` | `gateway` | `change-me-in-production` | Secret key used to sign and verify JWT access tokens |
 | `JWT_EXPIRES_IN` | `gateway` | `1h` | JWT expiration duration (e.g., `10s`, `15m`, `1h`) |
 | `UPSTREAM_TIMEOUT_MS` | `gateway` | `5000` | Reverse proxy upstream request timeout in milliseconds |
@@ -351,6 +354,8 @@ All client requests should target the API Gateway at `http://localhost:8080`.
 | `/auth/me` | `GET` | Gateway | — | Authenticated (`user`) |
 | `/healthz` | `GET` | Gateway | — | Public *(liveness)* |
 | `/health` | `GET` | Gateway → All services | `/health` | Public *(readiness)* |
+| `/docs` | `GET` | Gateway (Swagger UI) | — | Public *(interactive OpenAPI 3 UI)* |
+| `/docs/openapi.json` | `GET` | Gateway (OpenAPI spec) | — | Public *(raw OpenAPI 3.0.3 JSON)* |
 | `/api/products/**` | `GET` | `product-service` | `/products/**` | Public |
 | `/api/products/**` | `POST`, `PUT`, `DELETE` | `product-service` | `/products/**` | Admin (`admin`) |
 | `/api/cart/**` | All | `cart-service` | `/cart/**` | Authenticated (`user`) |
@@ -367,6 +372,8 @@ All client requests should target the API Gateway at `http://localhost:8080`.
 | `GET` | `/auth/me` | Bearer (`user`) | — | `200` Decoded JWT claims (`sub`, `username`, `role`, `iat`, `exp`) | `401 UNAUTHORIZED` |
 | `GET` | `/healthz` | Public | — | `200` `{ "status": "UP" }` | — |
 | `GET` | `/health` | Public | — | `200` `{ gateway, status: "UP", services }` | `503` (`status: "DEGRADED"`) |
+| `GET` | `/docs` | Public | — | `200` Interactive Swagger UI HTML | — |
+| `GET` | `/docs/openapi.json` | Public | — | `200` OpenAPI `3.0.3` specification JSON | — |
 
 ---
 
@@ -495,7 +502,7 @@ All services return structured JSON error responses:
 | HTTP Status | Meaning | Common Error Codes |
 | :---: | :--- | :--- |
 | `400` | Bad Request / Validation Failure | `VALIDATION_ERROR`, `NO_FIELDS_TO_UPDATE`, `CART_EMPTY`, `BAD_PATH`, `BAD_REQUEST` |
-| `401` | Unauthorized | `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `MISSING_USER_ID` |
+| `401` | Unauthorized | `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `MISSING_USER_ID`, `INVALID_INTERNAL_TOKEN` |
 | `402` | Payment Required | `PAYMENT_DECLINED` |
 | `403` | Forbidden | `FORBIDDEN` |
 | `404` | Not Found | `ROUTE_NOT_FOUND`, `NOT_FOUND`, `PRODUCT_NOT_FOUND`, `ITEM_NOT_IN_CART`, `ORDER_NOT_FOUND` |
@@ -511,7 +518,9 @@ All services return structured JSON error responses:
 
 ### API Gateway Security & Observability
 
-- **Header Allow-Listing:** The proxy forwards only `content-type`, `accept`, `idempotency-key`, and `x-simulate-payment`. Any client-forged `X-User-Id` or `X-User-Role` header is dropped and overwritten from verified JWT claims (`req.user.sub`, `req.user.role`).
+- **Header Allow-Listing:** The proxy forwards only `content-type`, `accept`, `idempotency-key`, and `x-simulate-payment`. Any client-forged `X-User-Id`, `X-User-Role`, or `X-Internal-Token` header is dropped and overwritten by the gateway.
+- **Internal Service Authentication (`X-Internal-Token`):** All downstream services (`product-service`, `cart-service`, `order-service`) enforce a constant-time (`crypto.timingSafeEqual`) check on `X-Internal-Token` for every non-health endpoint and reject unauthorized internal requests with `401 INVALID_INTERNAL_TOKEN`. Both the gateway proxy and the inter-service HTTP clients (`src/lib/http.js`) attach the shared secret automatically.
+- **Interactive API Docs (OpenAPI 3 + Swagger UI):** The gateway serves a complete OpenAPI `3.0.3` specification at `GET /docs/openapi.json` and interactive Swagger UI (with JWT Bearer authorization support) at `GET /docs` using a route-scoped Helmet CSP so API routes keep strict `script-src 'self'` defaults.
 - **Path Traversal Prevention:** Normalized target URLs are validated to start with `route.upstreamPrefix`; attempts like `/api/products/../internal/stock/release` are rejected with `400 BAD_PATH`.
 - **Distributed Request Tracing:** Every incoming request retains or receives a UUID in `X-Request-Id`, returned to the client, propagated to downstream services, and recorded in single-line JSON access logs (`time`, `reqId`, `method`, `path`, `status`, `ms`, `user`, `upstream`).
 - **Two-Level Health Probes:** `/healthz` reports gateway process liveness (used by Docker `HEALTHCHECK`), while `/health` polls every downstream service in parallel (1.5 s timeout) and returns `200 UP` or `503 DEGRADED` with per-service latency.
@@ -640,7 +649,7 @@ Run these targeted experiments once the Docker Compose stack is healthy:
 This project is designed as a structured DevOps & Microservices architecture lab. Before deploying a similar design to production, address the following:
 
 - **Dedicated Identity Provider / Auth Service:** Replace in-memory plaintext `demoUsers` with a dedicated Auth Service using salted password hashing (`bcrypt` or `argon2id`), refresh token rotation, and revocation.
-- **Secret Management:** Inject `JWT_SECRET` and database credentials via a secrets manager or Docker/Kubernetes secrets—never rely on fallback defaults.
-- **Zero-Trust Internal Communication:** Currently downstream services trust `X-User-Id` based on internal Docker network isolation. In production, enforce defense-in-depth with **mTLS** (e.g., a service mesh), a shared signed internal header (`X-Internal-Token`), or end-to-end JWT validation.
+- **Secret Management:** Inject `JWT_SECRET`, `INTERNAL_TOKEN`, and database credentials via a secrets manager or Docker/Kubernetes secrets—never rely on fallback defaults.
+- **Zero-Trust Internal Communication:** Downstream services enforce shared-secret `X-Internal-Token` verification in addition to Docker network isolation. For high-security production environments, upgrade to **mTLS** (e.g., via a service mesh) or short-lived signed service tokens with automated rotation.
 - **Network Exposure:** Restrict the MySQL host port mapping to localhost (`127.0.0.1:3307:3306`) or remove it completely in production environments.
-- **Observability & CI/CD:** Add Prometheus metrics (`/metrics`), OpenTelemetry tracing, OpenAPI/Swagger documentation, unit/integration test suites, and automated CI pipelines.
+- **Observability & CI/CD:** Add Prometheus metrics (`/metrics`), OpenTelemetry tracing, unit/integration test suites, and automated CI pipelines.

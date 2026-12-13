@@ -1,9 +1,12 @@
+const crypto = require("node:crypto");
 const express = require("express");
 const { pool, waitForDb, migrate } = require("./db");
 const { createClient } = require("./lib/http");
 const app = express();
 app.use(express.json());
 const PORT = Number(process.env.PORT || 3003);
+const INTERNAL_TOKEN =
+  process.env.INTERNAL_TOKEN || "change-me-internal-token";
 const cartClient = createClient({
   name: "cart-service",
   baseURL: process.env.CART_SERVICE_URL || "http://localhost:3002",
@@ -52,6 +55,24 @@ app.get("/health", async (req, res) => {
       .json({ service: "order-service", status: "DOWN", db: "DOWN" });
   }
 });
+
+// ---------- Challenge C1: internal authentication ----------
+function requireInternalToken(req, res, next) {
+  const provided = req.header("x-internal-token") || "";
+  const expectedBuf = Buffer.from(INTERNAL_TOKEN);
+  const providedBuf = Buffer.from(provided);
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return res.status(401).json({
+      error: "INVALID_INTERNAL_TOKEN",
+      message: "Missing or invalid X-Internal-Token",
+    });
+  }
+  next();
+}
+app.use(requireInternalToken);
 // ---------- POST /orders : Saga (orchestration) ----------
 // 1) read cart 2) create PENDING order 3) reserve stock 4) pay (simulated) 5) CONFIRMED + clear cart;
 // If a step fails -> run compensation (release stock) and mark the order FAILED

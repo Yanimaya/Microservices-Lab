@@ -1,9 +1,12 @@
+const crypto = require("node:crypto");
 const express = require("express");
 const { pool, waitForDb, migrate } = require("./db");
 const { createClient } = require("./lib/http");
 const app = express();
 app.use(express.json());
 const PORT = Number(process.env.PORT || 3002);
+const INTERNAL_TOKEN =
+  process.env.INTERNAL_TOKEN || "change-me-internal-token";
 const productClient = createClient({
   name: "product-service",
   baseURL: process.env.PRODUCT_SERVICE_URL || "http://localhost:3001",
@@ -34,6 +37,24 @@ app.get("/health", async (req, res) => {
       .json({ service: "cart-service", status: "DOWN", db: "DOWN" });
   }
 });
+
+// ---------- Challenge C1: internal authentication ----------
+function requireInternalToken(req, res, next) {
+  const provided = req.header("x-internal-token") || "";
+  const expectedBuf = Buffer.from(INTERNAL_TOKEN);
+  const providedBuf = Buffer.from(provided);
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return res.status(401).json({
+      error: "INVALID_INTERNAL_TOKEN",
+      message: "Missing or invalid X-Internal-Token",
+    });
+  }
+  next();
+}
+app.use(requireInternalToken);
 // GET /cart - read the cart and enrich it with name/price from Product Service
 app.get("/cart", async (req, res, next) => {
   try {

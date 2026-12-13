@@ -1,6 +1,5 @@
 const config = require("./config");
-// Forward only allow-listed headers.
-// TEMPORARY (Level 3): 'x-user-id' is passed through from the client. Level 4 removes it.
+// Forward only allow-listed headers so external clients cannot forge X-User-Id or X-Internal-Token.
 const PASS_THROUGH = [
   "content-type",
   "accept",
@@ -20,7 +19,10 @@ function proxyTo(route) {
     if (!target.pathname.startsWith(route.upstreamPrefix)) {
       return res.status(400).json({ error: "BAD_PATH" });
     }
-    const headers = { "x-request-id": req.id };
+    const headers = {
+      "x-request-id": req.id,
+      "x-internal-token": config.internalToken,
+    };
     for (const h of PASS_THROUGH)
       if (req.headers[h]) headers[h] = req.headers[h];
     if (req.user) {

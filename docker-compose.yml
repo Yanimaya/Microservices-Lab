@@ -25,6 +25,7 @@ services:
       DB_USER: product_user
       DB_PASSWORD: product_pass
       DB_NAME: product_db
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-internal-token}
     depends_on:
       mysql: { condition: service_healthy }
     networks: [backend]          # no ports: unreachable from outside
@@ -38,6 +39,7 @@ services:
       DB_PASSWORD: cart_pass
       DB_NAME: cart_db
       PRODUCT_SERVICE_URL: http://product-service:3001
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-internal-token}
     depends_on:
       mysql: { condition: service_healthy }
     networks: [backend]
@@ -52,6 +54,7 @@ services:
       DB_NAME: order_db
       CART_SERVICE_URL: http://cart-service:3002
       PRODUCT_SERVICE_URL: http://product-service:3001
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-internal-token}
     depends_on:
       mysql: { condition: service_healthy }
     networks: [backend]
@@ -61,6 +64,7 @@ services:
     environment:
       PORT: 8080
       JWT_SECRET: ${JWT_SECRET:-please-change-this-secret}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-change-me-internal-token}
       PRODUCT_SERVICE_URL: http://product-service:3001
       CART_SERVICE_URL: http://cart-service:3002
       ORDER_SERVICE_URL: http://order-service:3003
